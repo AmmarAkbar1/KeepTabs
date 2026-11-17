@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { getAvatarColor, getInitials } from "@/components/layout/AppHeader";
 import { ChevronRight } from "lucide-react";
@@ -8,6 +8,7 @@ interface PartnerCardProps {
   username: string;
   email: string;
   balance: number;
+  avatarUrl?: string;
   onClick: () => void;
 }
 
@@ -15,6 +16,7 @@ export function PartnerCard({
   username,
   email,
   balance,
+  avatarUrl,
   onClick,
 }: PartnerCardProps) {
   const isPositive = balance > 0.005;
@@ -41,6 +43,7 @@ export function PartnerCard({
     >
       <div className="flex items-center gap-3.5 min-w-0">
         <Avatar className="h-11 w-11 shadow-sm">
+          {avatarUrl && <AvatarImage src={avatarUrl} alt={username} />}
           <AvatarFallback style={{ backgroundColor: getAvatarColor(username) }}>
             {getInitials(username)}
           </AvatarFallback>
