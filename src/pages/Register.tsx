@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import {
   Card,
   CardHeader,
@@ -110,8 +111,7 @@ export default function Register() {
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Password
               </label>
-              <Input
-                type="password"
+              <PasswordInput
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -123,8 +123,7 @@ export default function Register() {
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Confirm Password
               </label>
-              <Input
-                type="password"
+              <PasswordInput
                 placeholder="••••••••"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
