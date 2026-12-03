@@ -1,0 +1,2 @@
+[functions.send-tab-notification]
+verify_jwt = false

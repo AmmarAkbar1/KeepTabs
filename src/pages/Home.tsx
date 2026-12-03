@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { supabase } from "@/lib/supabase";
-import { notify } from "@/lib/notifications";
+import { countPendingRequestsByPartner } from "@/lib/notification-events";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { BalanceHero } from "@/components/BalanceHero";
 import { PartnerCard } from "@/components/PartnerCard";
@@ -20,6 +20,7 @@ export default function Home() {
   const [username, setUsername] = useState<string>("Loading...");
   const [partners, setPartners] = useState<PartnerUser[]>([]);
   const [balances, setBalances] = useState<Record<string, number>>({});
+  const [pendingCounts, setPendingCounts] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -83,7 +84,27 @@ export default function Home() {
     }
   }
 
-  // Load partners & debts
+  // Fetch pending incoming tab requests per partner
+  async function fetchPendingCounts(currentUid: string) {
+    try {
+      const { data, error } = await supabase
+        .from("transactions")
+        .select("payee_id, recipient_id, creator_id, approval")
+        .eq("approval", "false")
+        .or(`payee_id.eq.${currentUid},recipient_id.eq.${currentUid}`);
+
+      if (error) {
+        console.error("Error fetching pending tab counts:", error);
+        return;
+      }
+
+      setPendingCounts(countPendingRequestsByPartner(data || [], currentUid));
+    } catch (err) {
+      console.error("Failed to load pending tab counts", err);
+    }
+  }
+
+  // Load partners, debts, and pending request counts
   useEffect(() => {
     async function loadData() {
       const {
@@ -105,7 +126,10 @@ export default function Home() {
 
         if (error) throw error;
         setPartners(data || []);
-        await fetchDebts(session.user.id);
+        await Promise.all([
+          fetchDebts(session.user.id),
+          fetchPendingCounts(session.user.id),
+        ]);
       } catch (err) {
         console.error("Error loading partners:", err);
       } finally {
@@ -116,52 +140,30 @@ export default function Home() {
     loadData();
   }, [navigate]);
 
-  // Realtime listeners
+  // Realtime data sync for pending badge counts & debts (notifications are handled globally in App.tsx)
   useEffect(() => {
-    let txChannel: any;
+    let pendingChannel: any;
     let debtsChannel: any;
+    let isDisposed = false;
 
     async function setupRealtimeListeners() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      if (!session) return;
+      if (!session || isDisposed) return;
       const currentUserId = session.user.id;
 
-      txChannel = supabase
-        .channel("realtime-transactions")
+      pendingChannel = supabase
+        .channel("realtime-pending-home")
         .on(
           "postgres_changes",
           {
-            event: "INSERT",
+            event: "*",
             schema: "public",
             table: "transactions",
           },
-          (payload) => {
-            const newTx = payload.new;
-            if (newTx.recipient_id === currentUserId && newTx.creator_id !== currentUserId) {
-              notify(
-                "New Tab Request",
-                `A partner requested $${parseFloat(newTx.amount).toFixed(2)}: "${newTx.explanation || "No reason"}"`
-              );
-            }
-          }
-        )
-        .on(
-          "postgres_changes",
-          {
-            event: "UPDATE",
-            schema: "public",
-            table: "transactions",
-          },
-          (payload) => {
-            const updatedTx = payload.new;
-            if (updatedTx.payee_id === currentUserId && updatedTx.approval === "true") {
-              notify(
-                "Tab Approved! 🎉",
-                `Your tab for $${parseFloat(updatedTx.amount).toFixed(2)} was approved.`
-              );
-            }
+          () => {
+            fetchPendingCounts(currentUserId);
           }
         )
         .subscribe();
@@ -185,13 +187,14 @@ export default function Home() {
     setupRealtimeListeners();
 
     return () => {
-      if (txChannel) supabase.removeChannel(txChannel);
+      isDisposed = true;
+      if (pendingChannel) supabase.removeChannel(pendingChannel);
       if (debtsChannel) supabase.removeChannel(debtsChannel);
     };
   }, []);
 
   function openPartner(partner: PartnerUser) {
-    navigate("/partner", {
+    navigate(`/partner/${encodeURIComponent(partner.id)}`, {
       state: {
         partner: partner.username,
         partnerId: partner.id,
@@ -273,6 +276,7 @@ export default function Home() {
                   email={partner.email}
                   balance={balances[partner.id] || 0}
                   avatarUrl={partner.avatar_url}
+                  pendingCount={pendingCounts[partner.id] || 0}
                   onClick={() => openPartner(partner)}
                 />
               ))}

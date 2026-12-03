@@ -16,6 +16,7 @@ let router = createBrowserRouter([
       { path: "/", element: <Home /> },
       { path: "/login", element: <LogIn /> },
       { path: "/partner", element: <Partner /> },
+      { path: "/partner/:partnerId", element: <Partner /> },
       { path: "/register", element: <Register /> },
     ],
   },

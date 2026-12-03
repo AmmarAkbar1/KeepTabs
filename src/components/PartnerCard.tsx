@@ -1,6 +1,7 @@
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { getAvatarColor, getInitials } from "@/components/layout/AppHeader";
+import { cn } from "@/lib/utils";
 import { ChevronRight } from "lucide-react";
 
 interface PartnerCardProps {
@@ -9,6 +10,7 @@ interface PartnerCardProps {
   email: string;
   balance: number;
   avatarUrl?: string;
+  pendingCount?: number;
   onClick: () => void;
 }
 
@@ -17,6 +19,7 @@ export function PartnerCard({
   email,
   balance,
   avatarUrl,
+  pendingCount = 0,
   onClick,
 }: PartnerCardProps) {
   const isPositive = balance > 0.005;
@@ -39,7 +42,10 @@ export function PartnerCard({
           onClick();
         }
       }}
-      className="group flex items-center justify-between p-4 rounded-xl border border-border bg-card/50 hover:bg-card/90 transition-all cursor-pointer shadow-sm hover:shadow-md"
+      className={cn(
+        "group flex items-center justify-between p-4 rounded-xl border bg-card/50 hover:bg-card/90 transition-all cursor-pointer shadow-sm hover:shadow-md",
+        pendingCount > 0 ? "border-amber-500/40" : "border-border"
+      )}
     >
       <div className="flex items-center gap-3.5 min-w-0">
         <Avatar className="h-11 w-11 shadow-sm">
@@ -57,7 +63,15 @@ export function PartnerCard({
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2.5 shrink-0">
+        {pendingCount > 0 && (
+          <Badge
+            variant="outline"
+            className="text-xs px-2 py-0.5 font-semibold text-amber-400 border-amber-400/40 bg-amber-400/10"
+          >
+            {pendingCount} pending
+          </Badge>
+        )}
         <Badge
           variant={isPositive ? "success" : isNegative ? "danger" : "outline"}
           className="text-xs px-2.5 py-1 font-semibold"

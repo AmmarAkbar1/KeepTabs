@@ -7,6 +7,7 @@ A cross-platform tab and expense tracker for splitting expenses and managing deb
 - **Shared Balances:** See who owes whom at a glance with live color-coded totals.
 - **Track Expenses:** Add transactions with formatted dollar amounts and reasons.
 - **Approval System:** Pending charges require your partner's approval before settling into the balance.
+- **Notifications:** Android push notifications when the app is closed (via FCM + Supabase Edge Functions), plus foreground alerts and pending badges across Web, Desktop, and Android. See [docs/NOTIFICATIONS_SETUP.md](docs/NOTIFICATIONS_SETUP.md) for Firebase and Supabase setup instructions.
 - **Cross-Platform:** Works on Desktop (Windows, macOS, Linux) and Mobile (Android).
 - **Secure Accounts:** User authentication, profiles, and account management powered by Supabase.
 

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { supabase } from "@/lib/supabase";
 import { fileToAvatarDataUrl, updateUserAvatar } from "@/lib/avatar";
+import { unregisterAndroidDeviceToken } from "@/lib/push-bridge";
 import appLogo from "@/assets/app-icon.png";
 import {
   DropdownMenu,
@@ -145,6 +146,7 @@ export function AppHeader({
   };
 
   const handleSignOut = async () => {
+    await unregisterAndroidDeviceToken();
     await supabase.auth.signOut();
     toast.success("Signed out successfully");
     navigate("/login");
@@ -155,6 +157,7 @@ export function AppHeader({
     if (error) {
       toast.error("Failed to delete account: " + error.message);
     } else {
+      await unregisterAndroidDeviceToken();
       await supabase.auth.signOut();
       toast.success("Your account has been deleted.");
       navigate("/login");

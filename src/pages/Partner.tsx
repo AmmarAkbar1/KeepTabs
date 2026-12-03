@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useState, useEffect, useCallback } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { supabase } from "@/lib/supabase";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { BalanceHero } from "@/components/BalanceHero";
@@ -9,44 +9,28 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { History, ChevronDown, ChevronUp } from "lucide-react";
 
+interface PartnerLocationState {
+  partner?: string;
+  partnerId?: string;
+}
+
 export default function Partner() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { partnerId: routePartnerId } = useParams<{ partnerId?: string }>();
+  const locationState = (location.state as PartnerLocationState | null) ?? null;
 
+  const partnerId = routePartnerId || locationState?.partnerId;
+  const initialPartnerName = locationState?.partner || "";
+
+  const [partnerName, setPartnerName] = useState<string>(initialPartnerName || "Partner");
   const [debt, setDebt] = useState<number>(0);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [userId, setUserId] = useState("");
   const [username, setUsername] = useState("User");
   const [showAll, setShowAll] = useState(false);
 
-  const partner = location.state?.partner;
-  const partnerId = location.state?.partnerId;
-
-  useEffect(() => {
-    if (!partnerId) {
-      navigate("/");
-      return;
-    }
-
-    async function init() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session) {
-        navigate("/login");
-        return;
-      }
-
-      setUserId(session.user.id);
-      setUsername(session.user.user_metadata?.username || "User");
-      fetchBalance(session.user.id, partnerId);
-      fetchTransactions(session.user.id, partnerId);
-    }
-    init();
-  }, [partnerId, navigate]);
-
-  const fetchBalance = async (uid: string, pid: string) => {
+  const fetchBalance = useCallback(async (uid: string, pid: string) => {
     const [userA, userB] = uid < pid ? [uid, pid] : [pid, uid];
 
     const { data } = await supabase
@@ -67,9 +51,9 @@ export default function Partner() {
     } else {
       setDebt(-val);
     }
-  };
+  }, []);
 
-  const fetchTransactions = async (uid: string, pid: string) => {
+  const fetchTransactions = useCallback(async (uid: string, pid: string) => {
     const { data } = await supabase
       .from("transactions")
       .select("id, payee_id, recipient_id, creator_id, amount, explanation, created_at, approval")
@@ -77,13 +61,96 @@ export default function Partner() {
       .order("created_at", { ascending: false });
 
     if (data) setTransactions(data);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!partnerId) {
+      navigate("/");
+      return;
+    }
+
+    let isDisposed = false;
+    setPartnerName(initialPartnerName || "Partner");
+
+    async function init() {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        navigate("/login");
+        return;
+      }
+
+      if (isDisposed || !partnerId) return;
+
+      setUserId(session.user.id);
+      setUsername(session.user.user_metadata?.username || "User");
+
+      if (!initialPartnerName) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("username")
+          .eq("id", partnerId)
+          .maybeSingle();
+
+        if (!isDisposed && profile?.username) {
+          setPartnerName(profile.username);
+        }
+      }
+
+      void fetchBalance(session.user.id, partnerId);
+      void fetchTransactions(session.user.id, partnerId);
+    }
+
+    void init();
+
+    return () => {
+      isDisposed = true;
+    };
+  }, [partnerId, initialPartnerName, navigate, fetchBalance, fetchTransactions]);
+
+  useEffect(() => {
+    if (!userId || !partnerId) return;
+
+    const channel = supabase
+      .channel(`realtime-partner-${partnerId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "transactions",
+        },
+        () => {
+          void fetchTransactions(userId, partnerId);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "debts",
+        },
+        () => {
+          void fetchBalance(userId, partnerId);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, partnerId, fetchTransactions, fetchBalance]);
 
   const handleCreateTransaction = async (
     amountVal: string,
     reason: string,
     isPay: boolean
   ) => {
+    if (!partnerId) return;
+
     const payload = isPay
       ? {
           payee_id: userId,
@@ -104,10 +171,12 @@ export default function Partner() {
 
     const { error } = await supabase.from("transactions").insert([payload]);
     if (error) throw error;
-    fetchTransactions(userId, partnerId);
+    void fetchTransactions(userId, partnerId);
   };
 
   const handleApproval = async (transaction: any, approval: boolean) => {
+    if (!partnerId) return;
+
     if (approval) {
       await supabase
         .from("transactions")
@@ -145,8 +214,8 @@ export default function Partner() {
       );
 
       toast.success("Tab approved!");
-      fetchBalance(userId, partnerId);
-      fetchTransactions(userId, partnerId);
+      void fetchBalance(userId, partnerId);
+      void fetchTransactions(userId, partnerId);
     } else {
       await supabase
         .from("transactions")
@@ -154,7 +223,7 @@ export default function Partner() {
         .eq("id", transaction.id);
 
       toast.info("Tab declined.");
-      fetchTransactions(userId, partnerId);
+      void fetchTransactions(userId, partnerId);
     }
   };
 
@@ -178,17 +247,17 @@ export default function Partner() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <AppHeader username={username} backTo="/" title={partner} />
+      <AppHeader username={username} backTo="/" title={partnerName} />
 
       <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
         <BalanceHero
           mode="partner"
-          partnerName={partner}
+          partnerName={partnerName}
           balance={debt}
         />
 
         <CreateTabCard
-          partnerName={partner}
+          partnerName={partnerName}
           onSubmit={handleCreateTransaction}
         />
 
