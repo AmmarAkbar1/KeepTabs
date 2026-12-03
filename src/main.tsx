@@ -6,6 +6,7 @@ import LogIn from "./pages/LogIn";
 import Partner from "./pages/Partner";
 import Register from "./pages/Register";
 import { createBrowserRouter, RouterProvider } from "react-router";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./index.css";
 
 let router = createBrowserRouter([
@@ -22,6 +23,8 @@ let router = createBrowserRouter([
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <RouterProvider router={router} />
+    <ErrorBoundary>
+      <RouterProvider router={router} />
+    </ErrorBoundary>
   </React.StrictMode>,
 );

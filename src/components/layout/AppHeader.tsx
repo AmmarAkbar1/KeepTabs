@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { supabase } from "@/lib/supabase";
+import { fileToAvatarDataUrl, updateUserAvatar } from "@/lib/avatar";
 import appLogo from "@/assets/app-icon.png";
 import {
   DropdownMenu,
@@ -19,10 +20,18 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { ChevronLeft, LogOut, Trash2, MoreVertical } from "lucide-react";
+import {
+  ChevronLeft,
+  LogOut,
+  Trash2,
+  MoreVertical,
+  Camera,
+  Upload,
+  Loader2,
+} from "lucide-react";
 
 export const AVATAR_COLORS = [
   "#2563eb",
@@ -56,11 +65,84 @@ interface AppHeaderProps {
   username?: string;
   backTo?: string;
   title?: string;
+  avatarUrl?: string;
+  onAvatarChange?: (url: string) => void;
 }
 
-export function AppHeader({ username = "User", backTo, title }: AppHeaderProps) {
+export function AppHeader({
+  username = "User",
+  backTo,
+  title,
+  avatarUrl,
+  onAvatarChange,
+}: AppHeaderProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const [currentAvatarUrl, setCurrentAvatarUrl] = useState<string>(avatarUrl || "");
+  const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [userId, setUserId] = useState<string>("");
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (avatarUrl !== undefined) {
+      setCurrentAvatarUrl(avatarUrl);
+    }
+  }, [avatarUrl]);
+
+  useEffect(() => {
+    async function loadUserSession() {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (session?.user) {
+        setUserId(session.user.id);
+        const url = session.user.user_metadata?.avatar_url || "";
+        setCurrentAvatarUrl((prev) => prev || url);
+      }
+    }
+    loadUserSession();
+  }, []);
+
+  const handleOpenAvatarDialog = () => {
+    setPreviewUrl(currentAvatarUrl);
+    setAvatarOpen(true);
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      setPreviewUrl(dataUrl);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to process image");
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setPreviewUrl("");
+  };
+
+  const handleSaveAvatar = async () => {
+    setSavingAvatar(true);
+    try {
+      await updateUserAvatar(previewUrl, userId);
+      setCurrentAvatarUrl(previewUrl);
+      onAvatarChange?.(previewUrl);
+      setAvatarOpen(false);
+      toast.success(previewUrl ? "Profile picture updated!" : "Profile picture removed!");
+    } catch (err: any) {
+      toast.error("Failed to update profile picture: " + (err.message || "Unknown error"));
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -122,6 +204,9 @@ export function AppHeader({ username = "User", backTo, title }: AppHeaderProps) 
                   className="flex items-center gap-2 px-2 py-1.5 h-auto rounded-full hover:bg-accent focus-visible:ring-1"
                 >
                   <Avatar className="h-8 w-8">
+                    {currentAvatarUrl && (
+                      <AvatarImage src={currentAvatarUrl} alt={username} />
+                    )}
                     <AvatarFallback
                       style={{ backgroundColor: getAvatarColor(username) }}
                     >
@@ -141,6 +226,10 @@ export function AppHeader({ username = "User", backTo, title }: AppHeaderProps) 
                   <p className="text-xs text-muted-foreground">KeepTabs Member</p>
                 </div>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={handleOpenAvatarDialog} className="gap-2">
+                  <Camera className="h-4 w-4 text-muted-foreground" />
+                  <span>Change Profile Picture</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleSignOut} className="gap-2">
                   <LogOut className="h-4 w-4 text-muted-foreground" />
                   <span>Sign Out</span>
@@ -159,6 +248,87 @@ export function AppHeader({ username = "User", backTo, title }: AppHeaderProps) 
         </div>
       </header>
 
+      {/* Change Profile Picture Dialog */}
+      <AlertDialog open={avatarOpen} onOpenChange={setAvatarOpen}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change Profile Picture</AlertDialogTitle>
+            <AlertDialogDescription>
+              Upload a photo to customize your avatar across KeepTabs.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="flex flex-col items-center justify-center gap-4 py-4">
+            <div className="relative">
+              <Avatar className="h-24 w-24 ring-2 ring-border shadow-lg">
+                {previewUrl && <AvatarImage src={previewUrl} alt={username} />}
+                <AvatarFallback
+                  className="text-2xl"
+                  style={{ backgroundColor: getAvatarColor(username) }}
+                >
+                  {getInitials(username)}
+                </AvatarFallback>
+              </Avatar>
+            </div>
+
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept="image/*"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                className="gap-1.5"
+                disabled={savingAvatar}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {previewUrl ? "Choose Another Photo" : "Upload Photo"}
+              </Button>
+
+              {previewUrl && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRemovePhoto}
+                  className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  disabled={savingAvatar}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Photo
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={savingAvatar}
+              onClick={() => setPreviewUrl(currentAvatarUrl)}
+            >
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              onClick={handleSaveAvatar}
+              disabled={savingAvatar || previewUrl === currentAvatarUrl}
+              className="font-semibold"
+            >
+              {savingAvatar && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Changes
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete Account Confirmation Dialog */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

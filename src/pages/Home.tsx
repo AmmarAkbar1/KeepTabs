@@ -13,6 +13,7 @@ interface PartnerUser {
   id: string;
   username: string;
   email: string;
+  avatar_url?: string;
 }
 
 export default function Home() {
@@ -271,6 +272,7 @@ export default function Home() {
                   username={partner.username}
                   email={partner.email}
                   balance={balances[partner.id] || 0}
+                  avatarUrl={partner.avatar_url}
                   onClick={() => openPartner(partner)}
                 />
               ))}
