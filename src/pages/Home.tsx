@@ -120,7 +120,7 @@ export default function Home() {
       try {
         const { data, error } = await supabase
           .from("profiles")
-          .select("id, username, email")
+          .select("id, username, email, avatar_url")
           .neq("id", session.user.id)
           .order("username", { ascending: true });
 

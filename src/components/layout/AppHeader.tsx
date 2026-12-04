@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { supabase } from "@/lib/supabase";
-import { fileToAvatarDataUrl, updateUserAvatar } from "@/lib/avatar";
+import { fileToAvatarBlob, uploadUserAvatar, removeUserAvatar } from "@/lib/avatar";
 import { unregisterAndroidDeviceToken } from "@/lib/push-bridge";
 import appLogo from "@/assets/app-icon.png";
 import {
@@ -81,11 +81,26 @@ export function AppHeader({
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [currentAvatarUrl, setCurrentAvatarUrl] = useState<string>(avatarUrl || "");
   const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [pendingBlob, setPendingBlob] = useState<Blob | null>(null);
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [userId, setUserId] = useState<string>("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const previewObjectUrlRef = useRef<string | null>(null);
   const navigate = useNavigate();
+
+  const revokePreviewObjectUrl = () => {
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+      previewObjectUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokePreviewObjectUrl();
+    };
+  }, []);
 
   useEffect(() => {
     if (avatarUrl !== undefined) {
@@ -100,7 +115,13 @@ export function AppHeader({
       } = await supabase.auth.getSession();
       if (session?.user) {
         setUserId(session.user.id);
-        const url = session.user.user_metadata?.avatar_url || "";
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("avatar_url")
+          .eq("id", session.user.id)
+          .maybeSingle();
+
+        const url = profile?.avatar_url || session.user.user_metadata?.avatar_url || "";
         setCurrentAvatarUrl((prev) => prev || url);
       }
     }
@@ -108,8 +129,19 @@ export function AppHeader({
   }, []);
 
   const handleOpenAvatarDialog = () => {
+    revokePreviewObjectUrl();
+    setPendingBlob(null);
     setPreviewUrl(currentAvatarUrl);
     setAvatarOpen(true);
+  };
+
+  const handleAvatarDialogOpenChange = (open: boolean) => {
+    if (!open) {
+      revokePreviewObjectUrl();
+      setPendingBlob(null);
+      setPreviewUrl(currentAvatarUrl);
+    }
+    setAvatarOpen(open);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -117,8 +149,12 @@ export function AppHeader({
     if (!file) return;
 
     try {
-      const dataUrl = await fileToAvatarDataUrl(file);
-      setPreviewUrl(dataUrl);
+      const blob = await fileToAvatarBlob(file);
+      revokePreviewObjectUrl();
+      const objectUrl = URL.createObjectURL(blob);
+      previewObjectUrlRef.current = objectUrl;
+      setPendingBlob(blob);
+      setPreviewUrl(objectUrl);
     } catch (err: any) {
       toast.error(err.message || "Failed to process image");
     } finally {
@@ -127,17 +163,31 @@ export function AppHeader({
   };
 
   const handleRemovePhoto = () => {
+    revokePreviewObjectUrl();
+    setPendingBlob(null);
     setPreviewUrl("");
   };
 
   const handleSaveAvatar = async () => {
+    if (!userId) return;
     setSavingAvatar(true);
     try {
-      await updateUserAvatar(previewUrl, userId);
-      setCurrentAvatarUrl(previewUrl);
-      onAvatarChange?.(previewUrl);
-      setAvatarOpen(false);
-      toast.success(previewUrl ? "Profile picture updated!" : "Profile picture removed!");
+      if (pendingBlob) {
+        const publicUrl = await uploadUserAvatar(pendingBlob, userId);
+        revokePreviewObjectUrl();
+        setPendingBlob(null);
+        setCurrentAvatarUrl(publicUrl);
+        setPreviewUrl(publicUrl);
+        onAvatarChange?.(publicUrl);
+        setAvatarOpen(false);
+        toast.success("Profile picture updated!");
+      } else if (!previewUrl && currentAvatarUrl) {
+        await removeUserAvatar(userId);
+        setCurrentAvatarUrl("");
+        onAvatarChange?.("");
+        setAvatarOpen(false);
+        toast.success("Profile picture removed!");
+      }
     } catch (err: any) {
       toast.error("Failed to update profile picture: " + (err.message || "Unknown error"));
     } finally {
@@ -252,7 +302,7 @@ export function AppHeader({
       </header>
 
       {/* Change Profile Picture Dialog */}
-      <AlertDialog open={avatarOpen} onOpenChange={setAvatarOpen}>
+      <AlertDialog open={avatarOpen} onOpenChange={handleAvatarDialogOpenChange}>
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>Change Profile Picture</AlertDialogTitle>
@@ -314,14 +364,14 @@ export function AppHeader({
           <AlertDialogFooter>
             <AlertDialogCancel
               disabled={savingAvatar}
-              onClick={() => setPreviewUrl(currentAvatarUrl)}
+              onClick={() => handleAvatarDialogOpenChange(false)}
             >
               Cancel
             </AlertDialogCancel>
             <Button
               type="button"
               onClick={handleSaveAvatar}
-              disabled={savingAvatar || previewUrl === currentAvatarUrl}
+              disabled={savingAvatar || (!pendingBlob && previewUrl === currentAvatarUrl)}
               className="font-semibold"
             >
               {savingAvatar && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
