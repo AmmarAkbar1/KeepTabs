@@ -131,10 +131,10 @@ Deno.serve(async (req: Request) => {
         body: formatted.body,
         tag: event.dedupeKey,
         data: {
-          type: event.type,
-          transactionId: event.transactionId,
-          partnerId: event.partnerId,
-          partnerName: actorName ?? "",
+          type: String(event.type),
+          transactionId: String(event.transactionId),
+          partnerId: String(event.partnerId),
+          partnerName: String(actorName ?? ""),
         },
       });
       return { id: row.id as string, result };

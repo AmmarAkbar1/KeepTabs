@@ -1,5 +1,5 @@
 export interface TransactionRecord {
-  id: string;
+  id: string | number;
   payee_id: string;
   recipient_id: string;
   creator_id: string;
@@ -59,13 +59,17 @@ export function resolveTabNotificationEvent(
 ): TabNotificationPayload | null {
   if (
     !record ||
-    !record.id ||
+    record.id === null ||
+    record.id === undefined ||
+    record.id === "" ||
     !record.payee_id ||
     !record.recipient_id ||
     !record.creator_id
   ) {
     return null;
   }
+
+  const transactionId = String(record.id);
 
   if (record.payee_id === record.recipient_id) {
     return null;
@@ -90,9 +94,9 @@ export function resolveTabNotificationEvent(
     }
 
     return {
-      dedupeKey: `${record.id}:new_request`,
+      dedupeKey: `${transactionId}:new_request`,
       type: "new_request",
-      transactionId: record.id,
+      transactionId,
       targetUserId: otherPartyId,
       actorUserId: record.creator_id,
       partnerId: record.creator_id,
@@ -123,9 +127,9 @@ export function resolveTabNotificationEvent(
     }
 
     return {
-      dedupeKey: `${record.id}:${type}`,
+      dedupeKey: `${transactionId}:${type}`,
       type,
-      transactionId: record.id,
+      transactionId,
       targetUserId: record.creator_id,
       actorUserId: otherPartyId,
       partnerId: otherPartyId,
