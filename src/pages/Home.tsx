@@ -12,7 +12,6 @@ import { Search, Users, Loader2 } from "lucide-react";
 interface PartnerUser {
   id: string;
   username: string;
-  email: string;
   avatar_url?: string;
 }
 
@@ -120,7 +119,7 @@ export default function Home() {
       try {
         const { data, error } = await supabase
           .from("profiles")
-          .select("id, username, email, avatar_url")
+          .select("id, username, avatar_url")
           .neq("id", session.user.id)
           .order("username", { ascending: true });
 
@@ -212,10 +211,7 @@ export default function Home() {
   const filteredPartners = partners.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
-    return (
-      (p.username && p.username.toLowerCase().includes(q)) ||
-      (p.email && p.email.toLowerCase().includes(q))
-    );
+    return Boolean(p.username && p.username.toLowerCase().includes(q));
   });
 
   return (
@@ -273,7 +269,6 @@ export default function Home() {
                   key={partner.id}
                   id={partner.id}
                   username={partner.username}
-                  email={partner.email}
                   balance={balances[partner.id] || 0}
                   avatarUrl={partner.avatar_url}
                   pendingCount={pendingCounts[partner.id] || 0}

@@ -30,6 +30,13 @@ export default function Register() {
     e.preventDefault();
     setErrorMsg("");
 
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername) {
+      setErrorMsg("Username is required");
+      toast.error("Username is required");
+      return;
+    }
+
     if (password !== confirmPassword) {
       setErrorMsg("Passwords do not match");
       toast.error("Passwords do not match");
@@ -38,19 +45,49 @@ export default function Register() {
 
     setLoading(true);
 
+    const { data: available, error: checkError } = await supabase.rpc(
+      "is_username_available",
+      { candidate_username: trimmedUsername }
+    );
+
+    if (checkError) {
+      setErrorMsg("Could not verify username availability. Please try again.");
+      toast.error("Could not verify username availability");
+      setLoading(false);
+      return;
+    }
+
+    if (available === false) {
+      const msg = "That username is already taken. Please choose another one.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      setLoading(false);
+      return;
+    }
+
     const { error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
-          username: username.trim(),
+          username: trimmedUsername,
         },
       },
     });
 
     if (error) {
-      setErrorMsg(error.message);
-      toast.error("Registration failed: " + error.message);
+      let message = error.message;
+      if (message.toLowerCase().includes("database error saving new user")) {
+        const { data: stillAvailable } = await supabase.rpc(
+          "is_username_available",
+          { candidate_username: trimmedUsername }
+        );
+        if (stillAvailable === false) {
+          message = "That username is already taken. Please choose another one.";
+        }
+      }
+      setErrorMsg(message);
+      toast.error("Registration failed: " + message);
       setLoading(false);
     } else {
       toast.success("Account created successfully!");

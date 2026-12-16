@@ -7,7 +7,6 @@ import { ChevronRight } from "lucide-react";
 interface PartnerCardProps {
   id: string;
   username: string;
-  email: string;
   balance: number;
   avatarUrl?: string;
   pendingCount?: number;
@@ -16,7 +15,6 @@ interface PartnerCardProps {
 
 export function PartnerCard({
   username,
-  email,
   balance,
   avatarUrl,
   pendingCount = 0,
@@ -59,7 +57,6 @@ export function PartnerCard({
           <h4 className="font-semibold text-sm sm:text-base text-foreground group-hover:text-primary transition-colors truncate">
             {username}
           </h4>
-          <p className="text-xs text-muted-foreground truncate">{email}</p>
         </div>
       </div>
 
