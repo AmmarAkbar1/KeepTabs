@@ -171,6 +171,13 @@ export default function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((authEvent, session) => {
+      if (authEvent === "PASSWORD_RECOVERY") {
+        if (window.location.pathname !== "/login") {
+          navigateRef.current("/reset-password", { replace: true });
+        }
+        return;
+      }
+
       if (!session?.user) {
         setupForSession(null);
         return;
